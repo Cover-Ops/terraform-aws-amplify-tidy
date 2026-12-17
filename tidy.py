@@ -1,7 +1,8 @@
 """CoverOps kit aws-amplify-tidy: a daily report of AWS Amplify Hosting waste.
 
 Reports: stale branches (not production, auto-build on, no build for STALE_DAYS), other non-production
-branches that build on every push, apps on a large build machine, apps without Cache-Control headers.
+branches that build on every push, apps on a large build machine, static apps without Cache-Control
+headers that served at least CACHE_GB in 30 days (SSR apps set headers in their framework).
 Env: TOPIC_ARN, REGIONS (comma-separated), STALE_DAYS, DISABLE ("true" = turn off auto-build and
 pull-request previews on stale branches). Nothing is ever deleted.
 """
@@ -9,6 +10,20 @@ import datetime
 import os
 
 import boto3
+
+CACHE_GB = 50
+
+
+def _gb_served(cw, app_id, now):
+    """GB the app served in the last 30 days, from Amplify Hosting's CloudWatch metric; 0 when it can't be read
+    (denied, throttled), so a metric error skips only this check, never the branch report or the stale-branch switch."""
+    try:
+        res = cw.get_metric_statistics(Namespace="AWS/AmplifyHosting", MetricName="BytesDownloaded",
+                                       Dimensions=[{"Name": "App", "Value": app_id}], StartTime=now - datetime.timedelta(days=30),
+                                       EndTime=now, Period=86400, Statistics=["Sum"])
+    except Exception:
+        return 0
+    return sum(p["Sum"] for p in res.get("Datapoints", [])) / 1e9
 
 
 def _all(call, key, **kw):
@@ -21,7 +36,7 @@ def _all(call, key, **kw):
             return out
 
 
-def find_waste(client, now, stale_days):
+def find_waste(client, now, stale_days, cw=None):
     w = {"stale": [], "autobuild_nonprod": [], "large_build": [], "no_cache": []}
     since = now - datetime.timedelta(days=stale_days)
     for app in _all(client.list_apps, "apps", maxResults=100):
@@ -30,7 +45,8 @@ def find_waste(client, now, stale_days):
         compute = (app.get("jobConfig") or {}).get("buildComputeType", "STANDARD_8GB")
         if compute != "STANDARD_8GB":
             w["large_build"].append((app_id, name, compute))
-        if "cache-control" not in (app.get("customHeaders") or "").lower():
+        if (cw and app.get("platform") != "WEB_COMPUTE" and "cache-control" not in (app.get("customHeaders") or "").lower()
+                and _gb_served(cw, app_id, now) >= CACHE_GB):
             w["no_cache"].append((app_id, name))
         for b in _all(client.list_branches, "branches", appId=app_id, maxResults=50):
             branch = b["branchName"]
@@ -45,9 +61,9 @@ def find_waste(client, now, stale_days):
     return w
 
 
-def tidy(client, now, stale_days, disable):
+def tidy(client, now, stale_days, disable, cw=None):
     """Finds the waste; with disable, turns off auto-build and previews on stale branches. Returns (waste, changed)."""
-    w = find_waste(client, now, stale_days)
+    w = find_waste(client, now, stale_days, cw)
     changed = []
     if disable:
         for app_id, name, branch in w["stale"]:
@@ -68,7 +84,7 @@ def report(region, w, changed, stale_days):
         lines.append("Apps on a larger build machine (STANDARD_8GB is 1 US cent a minute, LARGE 2.5, XLARGE 10):")
         lines += [f"  {n}: {c}" for _, n, c in w["large_build"]]
     if w["no_cache"]:
-        lines.append("Apps with no Cache-Control header (browsers and the CDN re-fetch assets):")
+        lines.append(f"Apps with no Cache-Control header that served {CACHE_GB} GB or more in 30 days (browsers and the CDN re-fetch assets):")
         lines += [f"  {n}" for _, n in w["no_cache"]]
     return [f"== {region} =="] + lines if lines else []
 
@@ -80,7 +96,8 @@ def handler(event, context):
     body, failed = [], []
     for region in [r for r in os.environ["REGIONS"].split(",") if r]:
         try:
-            w, changed = tidy(boto3.client("amplify", region_name=region), now, stale_days, disable)
+            w, changed = tidy(boto3.client("amplify", region_name=region), now, stale_days, disable,
+                              boto3.client("cloudwatch", region_name=region))
             body += report(region, w, changed, stale_days)
         except Exception as e:  # one region failing must not hide the others
             failed.append(f"{region}: {e}")

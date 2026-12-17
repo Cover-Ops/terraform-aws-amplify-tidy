@@ -21,7 +21,7 @@ provider "aws" {
 
 module "amplify_tidy" {
   source = "../.."
-  # After publishing: source = "github.com/Cover-Ops/terraform-aws-amplify-tidy?ref=v0.1.0"
+  # After publishing: source = "github.com/Cover-Ops/terraform-aws-amplify-tidy?ref=v0.1.1"
 
   project                 = local.project
   environment             = local.environment

@@ -32,11 +32,22 @@ class Stub:
         self.updates.append(kw)
 
 
+class CW:
+    """Answers like boto3's cloudwatch client: GB served per app."""
+
+    GB = {"a1": 80, "a2": 500, "a3": 2, "a4": 900}
+
+    def get_metric_statistics(self, Dimensions, **kw):
+        return {"Datapoints": [{"Sum": self.GB[Dimensions[0]["Value"]] * 1e9}]}
+
+
 def stub():
     apps = [
         {"appId": "a1", "name": "client-portal", "productionBranch": {"branchName": "main"}, "customHeaders": "",
          "jobConfig": {"buildComputeType": "LARGE_16GB"}},
         {"appId": "a2", "name": "landing", "customHeaders": "customHeaders:\n  - pattern: '**/*'\n    headers:\n      - key: Cache-Control"},
+        {"appId": "a3", "name": "quiet-site", "customHeaders": ""},
+        {"appId": "a4", "name": "next-ssr", "platform": "WEB_COMPUTE", "customHeaders": ""},
     ]
     branches = {
         "a1": [
@@ -53,11 +64,23 @@ def stub():
 
 
 def test_find_waste():
-    w = find_waste(stub(), NOW, 30)
+    w = find_waste(stub(), NOW, 30, CW())
     assert w["stale"] == [("a1", "client-portal", "feature-old")], "production branches are never stale, however quiet"
     assert w["autobuild_nonprod"] == [("a1", "client-portal", "feature-new"), ("a1", "client-portal", "just-made")], "a branch made today is not stale"
     assert w["large_build"] == [("a1", "client-portal", "LARGE_16GB")]
-    assert w["no_cache"] == [("a1", "client-portal")]
+    assert w["no_cache"] == [("a1", "client-portal")], "headers set, too little traffic (a3) and SSR (a4) are not reported"
+
+
+class DeniedCW:
+    def get_metric_statistics(self, **kw):
+        raise RuntimeError("AccessDenied")
+
+
+def test_metric_error_skips_only_the_cache_check():
+    s = stub()
+    w, _ = tidy(s, NOW, 30, disable=True, cw=DeniedCW())
+    assert w["no_cache"] == [] and w["stale"] == [("a1", "client-portal", "feature-old")]
+    assert len(s.updates) == 1, "the stale-branch switch still runs"
 
 
 def test_report_only_changes_nothing():

@@ -2,7 +2,7 @@
 
 A CoverOps Marketplace kit. Amplify builds every branch on every push, and the preview branch made "for a week" keeps its build hook, its backend and its bill. Every morning this kit emails the Amplify Hosting waste in your account: **stale branches**, **non-production branches building on every push**, **apps on a larger build machine** and **apps without cache headers**. It reports by default; it can **turn off auto-build and pull-request previews on stale branches** if you switch that on, and it **never deletes anything**. Terraform ≥ 1.6 or OpenTofu ≥ 1.6, AWS provider 6.x. Apache 2.0.
 
-> Status: **v0.1.0, tested on 2026-12-16**: applied, re-planned with no changes and destroyed on a sandbox AWS account (ap-south-1), nothing left behind. Also run against a real Amplify app: the report listed its stale branch, and with the switch on only that branch's auto-build and previews were turned off. Run `terraform plan` before you apply it to your account.
+> Status: **v0.1.1, tested on 2026-12-17**: applied, re-planned with no changes and destroyed on a sandbox AWS account (ap-south-1), nothing left behind. v0.1.0 was also run against a real Amplify app: the report listed its stale branch, and with the switch on only that branch's auto-build and previews were turned off. Run `terraform plan` before you apply it to your account.
 
 ## What it creates
 
@@ -31,7 +31,7 @@ A branch that is **not** the app's production branch (stage PRODUCTION or the ap
 
 ```hcl
 module "amplify_tidy" {
-  source = "github.com/Cover-Ops/terraform-aws-amplify-tidy?ref=v0.1.0"
+  source = "github.com/Cover-Ops/terraform-aws-amplify-tidy?ref=v0.1.1"
 
   project                 = "acme"
   environment             = "production"

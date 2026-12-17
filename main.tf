@@ -64,7 +64,7 @@ resource "aws_iam_role" "fn" {
 data "aws_iam_policy_document" "fn" {
   statement {
     sid       = "ReadOnly"
-    actions   = ["amplify:ListApps", "amplify:ListBranches", "amplify:ListJobs"]
+    actions   = ["amplify:ListApps", "amplify:ListBranches", "amplify:ListJobs", "cloudwatch:GetMetricStatistics"]
     resources = ["*"]
   }
 
