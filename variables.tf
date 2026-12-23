@@ -19,6 +19,10 @@ variable "environment" {
 variable "owner" {
   description = "Who answers for spend on what this kit manages: a team or a person's email. Goes in the Owner tag."
   type        = string
+  validation {
+    condition     = length(trimspace(var.owner)) > 0
+    error_message = "Name an owner; an empty Owner tag tells nobody who pays."
+  }
 }
 
 variable "cost_centre" {
@@ -34,12 +38,21 @@ variable "report_emails" {
     condition     = length(var.report_emails) > 0
     error_message = "Give at least one email address."
   }
+  validation {
+    # SNS only tells you an address is wrong after apply, when the confirmation mail never arrives.
+    condition     = alltrue([for e in var.report_emails : can(regex("^[^@\\s]+@[^@\\s.]+\\.[^@\\s]+$", e))])
+    error_message = "Each entry must be an email address, e.g. platform@acme.example."
+  }
 }
 
 variable "regions" {
   description = "Regions to check, e.g. [\"ap-south-1\", \"ap-south-2\"]. [] means the region the kit is applied in."
   type        = list(string)
   default     = []
+  validation {
+    condition     = alltrue([for r in var.regions : can(regex("^[a-z]{2}(-gov)?-[a-z]+-[0-9]$", r))])
+    error_message = "Use region codes like ap-south-1 or us-east-1."
+  }
 }
 
 variable "stale_days" {
@@ -62,6 +75,10 @@ variable "schedule" {
   description = "When the report runs (EventBridge Scheduler expression, Asia/Kolkata time)."
   type        = string
   default     = "cron(0 9 * * ? *)"
+  validation {
+    condition     = can(regex("^(cron|rate|at)\\(.+\\)$", var.schedule))
+    error_message = "Use an EventBridge Scheduler expression: cron(...), rate(...) or at(...)."
+  }
 }
 
 variable "extra_tags" {

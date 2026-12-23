@@ -62,9 +62,17 @@ resource "aws_iam_role" "fn" {
 }
 
 data "aws_iam_policy_document" "fn" {
+  # Amplify reads, limited to this account's own apps and branches.
   statement {
-    sid       = "ReadOnly"
-    actions   = ["amplify:ListApps", "amplify:ListBranches", "amplify:ListJobs", "cloudwatch:GetMetricStatistics"]
+    sid       = "ReadAmplify"
+    actions   = ["amplify:ListBranches", "amplify:ListJobs"]
+    resources = ["arn:${data.aws_partition.this.partition}:amplify:*:${data.aws_caller_identity.this.account_id}:apps/*"]
+  }
+
+  # amplify:ListApps and cloudwatch:GetMetricStatistics take no resource, so AWS requires "*".
+  statement {
+    sid       = "ReadAccountWide"
+    actions   = ["amplify:ListApps", "cloudwatch:GetMetricStatistics"]
     resources = ["*"]
   }
 

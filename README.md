@@ -9,7 +9,7 @@ A CoverOps Marketplace kit. Amplify builds every branch on every push, and the p
 | Resource | Why | Cost |
 |---|---|---|
 | Lambda function (Python, arm64, 128 MB) | Reads your Amplify apps, branches and their latest build; turns off auto-build on stale branches only if you opt in | Free tier (one short run a day) |
-| IAM role: `amplify:List*` read actions; `amplify:UpdateBranch` only with `disable_stale_autobuild = true` | Least privilege, no delete permission at all | Free |
+| IAM role: `amplify:ListApps`, `amplify:ListBranches`, `amplify:ListJobs` and `cloudwatch:GetMetricStatistics` (to see how much each app serves); `amplify:UpdateBranch` only with `disable_stale_autobuild = true` | Least privilege: the Amplify reads and the write are limited to this account's own apps and branches, and there is no delete permission at all | Free |
 | SNS topic + email subscription per address | Delivers the report | Free tier |
 | EventBridge Scheduler schedule, daily 09:00 IST | Runs it | Free |
 | CloudWatch log group, 30 days | Each run's report | Free tier |
@@ -44,14 +44,22 @@ module "amplify_tidy" {
 
 ## Inputs
 
-| Name | Default | Meaning |
+| Name | Description | Default |
 |---|---|---|
-| `report_emails` | (required) | Who gets the daily report |
-| `regions` | `[]` (the region applied in) | Regions to read |
-| `stale_days` | `30` | Days without a build before a non-production branch with auto-build on is stale |
-| `disable_stale_autobuild` | `false` | Turn off auto-build and previews on stale branches |
-| `schedule` | `cron(0 9 * * ? *)` | When it runs, Asia/Kolkata |
-| `project`, `environment`, `owner`, `cost_centre`, `extra_tags` | | Names and mandatory tags |
+| `project` | Short name of the product or company, used in names and the Project tag (lowercase, digits, hyphens). | required |
+| `environment` | Which environment this is: production, staging or development. | required |
+| `owner` | Who answers for spend on what this kit manages: a team or a person's email. Goes in the Owner tag. | required |
+| `report_emails` | Who gets the daily report. Each address must confirm the AWS subscription email once. | required |
+| `cost_centre` | Cost centre or budget line for the CostCentre tag, e.g. engineering. | `engineering` |
+| `regions` | Regions to check, e.g. `["ap-south-1", "ap-south-2"]`. `[]` means the region the kit is applied in. | `[]` |
+| `stale_days` | Days without a build before a non-production branch with auto-build on is stale (7-365). | `30` |
+| `disable_stale_autobuild` | Turn off auto-build and pull-request previews on stale branches. `false` only reports. | `false` |
+| `schedule` | When the report runs (EventBridge Scheduler expression, Asia/Kolkata time). | `cron(0 9 * * ? *)` |
+| `extra_tags` | More tags to add to everything this kit creates. | `{}` |
+
+## Outputs
+`tags`, `function_name`, `report_topic_arn`.
 
 ## Test it offline
-`python test_tidy.py` (or `pytest`) checks what is listed and that nothing is changed unless the switch is on.
+- `python test_tidy.py` (or `pytest`) checks what is listed and that nothing is changed unless the switch is on.
+- `terraform test` checks the Terraform side the same way: no AWS credentials, no resources, no cost. It asserts that the default role cannot change or delete a branch, and that opting in adds `amplify:UpdateBranch` limited to this account's branches and nothing else.
